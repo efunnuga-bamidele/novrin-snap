@@ -35,6 +35,8 @@ public struct SnapSettings: Codable, Equatable, Sendable {
     public var pointer = true
     public var sound = false
     public var microphone = false
+    /// macOS shows its question about the screen only once.
+    public var askedForScreen = false
 
     public static let usualFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Novrin Snap", isDirectory: true)
     public var folderURL: URL { folder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? Self.usualFolder }
@@ -51,6 +53,7 @@ public struct SnapSettings: Codable, Equatable, Sendable {
         shadow = try c.decodeIfPresent(Bool.self, forKey: .shadow) ?? shadow
         pointer = try c.decodeIfPresent(Bool.self, forKey: .pointer) ?? pointer
         sound = try c.decodeIfPresent(Bool.self, forKey: .sound) ?? sound
+        askedForScreen = try c.decodeIfPresent(Bool.self, forKey: .askedForScreen) ?? askedForScreen
         microphone = try c.decodeIfPresent(Bool.self, forKey: .microphone) ?? microphone
     }
 }

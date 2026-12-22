@@ -69,6 +69,15 @@ let plain = picture(200, 100) { $0.setFillColor(CGColor(srgbRed: 0, green: 0, bl
         #expect((12..<388).contains { a[$0, 52][0] < 250 })                 // and it is not simply white
     }
 
+    /// In either order, blur must not bring back anything of what is covered.
+    @Test func blurDoesNotOpenACover() throws {
+        let cover = Mark(kind: .cover, start: CGPoint(x: 20, y: 10), end: CGPoint(x: 80, y: 40), ink: .red), blur = Mark(kind: .blur, start: CGPoint(x: 5, y: 5), end: CGPoint(x: 150, y: 60))
+        for marks in [[cover, blur], [blur, cover]] {
+            let p = Pixels(try #require(Renderer.flatten(plain, marks: marks, crop: nil)))
+            #expect(p.isNear(22, 12, red) && p.isNear(50, 25, red) && p.isNear(78, 38, red))
+        }
+    }
+
     @Test func textIsReadableAndHasASize() async throws {
         let m = Mark(kind: .text, start: CGPoint(x: 20, y: 20), end: .zero, ink: .black, weight: 7, text: "Look here\nsecond line")
         #expect(m.bounds.width > 100 && m.bounds.height > 80 && m.bounds.height < 130)
@@ -137,12 +146,21 @@ let plain = picture(200, 100) { $0.setFillColor(CGColor(srgbRed: 0, green: 0, bl
 
     @Test func knowsWhenThereIsSomethingToLose() {
         #expect(!m.isKept)
-        m.markKept()
+        m.markSaved()
         #expect(m.isKept)
         stroke(.zero, CGPoint(x: 50, y: 50))
         #expect(!m.isKept)
         m.undo()
         #expect(m.isKept)
+    }
+
+    @Test func aCopyCountsWhileItIsOnTheClipboard() {
+        var count = 7
+        m.clipboard = { count }
+        m.markCopied()
+        #expect(m.isKept)
+        count = 8
+        #expect(!m.isKept)
     }
 
     @Test func arrowsAreHitOnTheirLine() {

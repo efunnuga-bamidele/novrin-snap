@@ -43,6 +43,16 @@ public enum Files {
         return CGImageDestinationFinalize(d) ? out as Data : nil
     }
 
+    /// Fails when nothing can be written there, which is better known before a recording than after.
+    public static func prepare(_ folder: URL) throws {
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let probe = folder.appendingPathComponent(".novrin-snap-" + UUID().uuidString)
+            try Data([1]).write(to: probe)
+            try FileManager.default.removeItem(at: probe)
+        } catch { throw SnapError("Nothing can be saved in “\(folder.lastPathComponent)”. Choose another folder in Settings.") }
+    }
+
     public static func save(_ image: CGImage, format: PictureFormat, scale: Double, in folder: URL, at date: Date = .now) throws -> URL {
         guard let data = data(image, format: format, scale: scale) else { throw SnapError("The picture could not be turned into a file.") }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

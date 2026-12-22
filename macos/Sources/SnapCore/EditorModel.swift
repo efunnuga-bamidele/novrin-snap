@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import Foundation
 import Observation
 
@@ -25,8 +25,10 @@ import Observation
     private(set) var state = State()
     private var past: [State] = []
     private var future: [State] = []
-    /// The state last copied or saved.
-    private var kept: State?
+    /// The state last saved, and the one last copied with the count of the clipboard after it.
+    private var saved: State?
+    private var copied: (state: State, count: Int)?
+    @ObservationIgnored var clipboard: () -> Int = { NSPasteboard.general.changeCount }
     private var dragged: CGPoint?
     /// Before the drag or the typing that is going on.
     private var before: State?
@@ -47,9 +49,11 @@ import Observation
     public var selectedMark: Mark? { state.marks.first { $0.id == selected } }
     public var canUndo: Bool { !past.isEmpty }
     public var canRedo: Bool { !future.isEmpty }
-    public var isKept: Bool { kept == state }
+    /// Whether closing loses nothing. A copy counts only while it is still on the clipboard.
+    public var isKept: Bool { saved == state || copied.map { $0.state == state && $0.count == clipboard() } ?? false }
 
-    public func markKept() { finishTyping(); kept = state }
+    public func markSaved() { finishTyping(); saved = state }
+    public func markCopied() { finishTyping(); copied = (state, clipboard()) }
     public func flattened() -> CGImage? { Renderer.flatten(image, marks: state.marks, crop: state.crop) }
 
     // MARK: Drawing

@@ -20,7 +20,6 @@ import SnapCore
     @ObservationIgnored let overlay = Overlay()
     @ObservationIgnored private var registered = Set<SnapCommand>()
     @ObservationIgnored private var busy = false
-    @ObservationIgnored private var asked = false
     @ObservationIgnored private var recorder: AnyObject?
     @ObservationIgnored private var frame: RecordingFrame?
     @ObservationIgnored private var whenStopped: [() -> Void] = []
@@ -35,8 +34,8 @@ import SnapCore
 
     func askPermission() {
         // macOS asks only once; after that the switch in Settings is the only way
-        if !CGRequestScreenCaptureAccess(), asked, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(url) }
-        asked = true
+        if !CGRequestScreenCaptureAccess(), store.settings.askedForScreen, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(url) }
+        store.update { $0.askedForScreen = true }
         refresh()
     }
 
@@ -91,7 +90,7 @@ import SnapCore
 
     private func take(_ c: SnapCommand) async throws {
         let windows = ListedWindow.onScreen()
-        let here = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.display ?? CGMainDisplayID()
+        let here = NSScreen.underPointer?.display ?? CGMainDisplayID()
         let shots = try await Capture.screens(c == .screen ? [here] : NSScreen.screens.map(\.display))
         guard !shots.isEmpty else { throw SnapError("macOS gave no picture of the screen.") }
         guard c != .screen else { if let shot = shots[here] { got(shot) }; return }
@@ -109,7 +108,10 @@ import SnapCore
     private func picture(_ pick: Pick, _ shots: [CGDirectDisplayID: Shot]) async throws -> Shot? {
         switch pick {
         case .screen(let id): return shots[id]
-        case .window(let id, _, _): return try await Capture.window(id, shadow: store.settings.shadow)
+        case .window(let w, let id, let area):
+            // Alone, with the parts behind others; if it has closed since, as it stood on the screen
+            if let shot = try? await Capture.window(w, shadow: store.settings.shadow) { return shot }
+            return try await picture(.area(id, area), shots)
         case .area(let id, let area):
             guard let s = shots[id], let part = s.image.cropping(to: Selection.pixels(area, scale: s.scale, image: CGSize(width: s.image.width, height: s.image.height))) else { return nil }
             return Shot(image: part, scale: s.scale)
@@ -119,7 +121,7 @@ import SnapCore
     private func got(_ shot: Shot) {
         let model = EditorModel(image: shot.image, scale: shot.scale)
         let copied = store.settings.copyAtOnce && Files.copy(shot.image, scale: shot.scale)
-        if copied { model.markKept() }
+        if copied { model.markCopied() }
         openEditor(model, copied ? "Copied. Paste it anywhere, or mark it up first." : "")
     }
 
@@ -143,7 +145,7 @@ import SnapCore
         guard let image = model.flattened() else { return false }
         do {
             let url = try Files.save(image, format: store.settings.format, scale: model.scale, in: store.settings.folderURL)
-            model.markKept()
+            model.markSaved()
             saved += 1
             toast.show("Saved as “\(url.lastPathComponent)”", symbol: "checkmark.circle", button: "Show") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             return true
@@ -162,28 +164,29 @@ import SnapCore
         case .screen(let id): (id, CGRect(origin: .zero, size: CGDisplayBounds(id).size))
         }
         let s = store.settings
+        try Files.prepare(s.folderURL)
         var voice = s.microphone
         if voice, !(await AVCaptureDevice.requestAccess(for: .audio)) {
             voice = false
             toast.show("Recording without your voice: Snap may not use the microphone.", symbol: "mic.slash")
         }
-        try FileManager.default.createDirectory(at: s.folderURL, withIntermediateDirectories: true)
         let r = Recorder(file: Files.free("Recording", ending: "mp4", in: s.folderURL))
         r.ended = { [weak self] error in Task { await self?.recordingEnded(r.file, error) } }
+        recorder = r
         frame = RecordingFrame(display: id, area: area)
         do { try await r.start(display: id, area: area, options: RecordingOptions(pointer: s.pointer, sound: s.sound, microphone: voice)) } catch {
             frame?.close()
-            frame = nil
+            (frame, recorder) = (nil, nil)
             throw error
         }
-        recorder = r
+        guard recorder === r else { return }                      // already over
         recordingSince = .now
     }
 
     func stopRecording(then: (() -> Void)? = nil) {
+        guard #available(macOS 15.0, *), recordingSince != nil, let r = recorder as? Recorder else { then?(); return }
         if let then { whenStopped.append(then) }
-        guard #available(macOS 15.0, *), let r = recorder as? Recorder else { return }
-        Task { await r.stop() }
+        r.stop()
     }
 
     @available(macOS 15.0, *)

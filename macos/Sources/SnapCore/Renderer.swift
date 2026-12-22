@@ -6,7 +6,9 @@ public enum Renderer {
     public static func draw(_ image: CGImage, marks: [Mark], in c: CGContext) {
         let whole = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         upright(image, in: whole, c)
-        for m in marks { draw(m, over: image, whole, c) }
+        // Blur shows a trace of the original, so it goes under all else: over a cover it would bring back what is hidden
+        for m in marks where m.kind == .blur { draw(m, over: image, whole, c) }
+        for m in marks where m.kind != .blur { draw(m, over: image, whole, c) }
     }
 
     /// The finished picture: the marks are part of it, and what was cropped away or covered is gone.

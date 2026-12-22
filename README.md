@@ -4,10 +4,10 @@ Screenshots and screen recording for the Mac, with arrows, text, blur and text c
 
 ## What it does
 
-- **Pictures** of an area, a window or the whole screen. The screen stands still while you choose. A new picture is on the clipboard straight away and opens for marking up.
+- **Pictures** of an area, a window or the whole screen. The screen stands still while you choose; a window is then photographed by itself, with the parts behind other windows. A new picture is on the clipboard straight away and opens for marking up.
 - **Marking up:** arrows, boxes, text, highlighting, blur, cover and crop, with undo. The original is never changed, and saving always makes a new file.
 - **Copy text** from any part of the screen or from a picture. It uses the Live Text of macOS, on your Mac.
-- **Recording** of an area, a window's place or the whole screen, with the Mac's sound and your voice if you want them. Snap's own windows are not in the recording. Needs macOS 15 or later.
+- **Recording** of an area, a window's place or the whole screen, with the Mac's sound and your voice if you want them. Snap's own windows are not in the recording. Needs macOS 15 or later. Before macOS 27, the Mac's sound and your voice become two sound tracks, and some players play only one.
 
 | Shortcut | |
 |---|---|

@@ -20,6 +20,15 @@ import Testing
         #expect(Files.recent(in: folder.appendingPathComponent("none")).isEmpty)
     }
 
+    @Test func aFolderThatCannotBeWrittenTo() throws {
+        defer { done() }
+        try Files.prepare(folder)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        #expect(throws: SnapError.self) { try Files.prepare(folder) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+    }
+
     @Test func jpegHasNoBlackCorners() throws {
         defer { done() }
         let c = CGContext(data: nil, width: 60, height: 60, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

@@ -11,7 +11,7 @@ import SwiftUI
         close()
         let view = NSHostingView(rootView: ToastView(text: text, symbol: symbol, button: button) { [weak self] in self?.close(); action() })
         let size = view.fittingSize
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        guard let screen = NSScreen.underPointer else { return }
         let p = NSPanel(contentRect: CGRect(x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.minY + 60, width: size.width, height: size.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = .statusBar
         p.isReleasedWhenClosed = false

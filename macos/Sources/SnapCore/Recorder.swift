@@ -15,13 +15,13 @@ public struct RecordingOptions: Sendable {
 @MainActor public final class Recorder: NSObject {
     public let file: URL
     /// Called once, when the film is complete or has failed: with nil for a good film. A film that was cut short can still be good.
-    public var ended: (Error?) -> Void = { _ in }
+    public var ended: (Error?) -> Void = { _ in } { didSet { run.ended = ended } }
+    private let run = RecordingRun()
     private var stream: SCStream?
-    private var over = false
 
     public init(file: URL) { self.file = file }
 
-    /// `area` is in points from the screen's top left.
+    /// `area` is in points from the screen's top left. Returns when the film is being written.
     public func start(display id: CGDirectDisplayID, area: CGRect, options: RecordingOptions) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw SnapError("That screen is no longer connected.") }
@@ -44,21 +44,17 @@ public struct RecordingOptions: Sendable {
         if #available(macOS 27.0, *), options.sound, options.microphone { film.mixesAudioWithMicrophone = true }
         let stream = SCStream(filter: filter, configuration: c, delegate: self)
         try stream.addRecordingOutput(SCRecordingOutput(configuration: film, delegate: self))
-        do { try await stream.startCapture() } catch {
-            over = true
+        self.stream = stream
+        do { try await run.start { try await stream.startCapture() } } catch {
+            self.stream = nil
+            Task { try? await stream.stopCapture() }                // it may have begun after all
             throw error
         }
-        self.stream = stream
     }
 
-    public func stop() async {
-        guard let stream, !over else { return }
-        do { try await stream.stopCapture() } catch { return finish(error) }
-        // macOS reports when the film is closed; should it never do so, Snap must not wait for ever
-        Task {
-            try? await Task.sleep(for: .seconds(20))
-            finish(SnapError("macOS did not finish the film."))
-        }
+    public func stop() {
+        guard let stream else { return }
+        run.stop { try await stream.stopCapture() }
     }
 
     /// Whether the file holds a film that plays.
@@ -66,24 +62,18 @@ public struct RecordingOptions: Sendable {
         guard let (playable, length) = try? await AVURLAsset(url: file).load(.isPlayable, .duration) else { return false }
         return playable && length.seconds > 0
     }
-
-    private func finish(_ error: Error?) {
-        guard !over else { return }
-        over = true
-        stream = nil
-        ended(error)
-    }
 }
 
 @available(macOS 15.0, *)
 extension Recorder: SCStreamDelegate, SCRecordingOutputDelegate {
-    nonisolated public func recordingOutputDidFinishRecording(_ output: SCRecordingOutput) { Task { @MainActor in finish(nil) } }
-    nonisolated public func recordingOutput(_ output: SCRecordingOutput, didFailWithError error: Error) { Task { @MainActor in finish(error) } }
+    nonisolated public func recordingOutputDidStartRecording(_ output: SCRecordingOutput) { Task { @MainActor in run.began() } }
+    nonisolated public func recordingOutputDidFinishRecording(_ output: SCRecordingOutput) { Task { @MainActor in run.finished(nil) } }
+    nonisolated public func recordingOutput(_ output: SCRecordingOutput, didFailWithError error: Error) { Task { @MainActor in run.finished(error) } }
     nonisolated public func stream(_ stream: SCStream, didStopWithError error: Error) {
         // The film usually closes itself just after this, and is then good up to here
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
-            finish(error)
+            run.finished(error)
         }
     }
 }

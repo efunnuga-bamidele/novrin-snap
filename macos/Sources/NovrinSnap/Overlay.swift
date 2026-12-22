@@ -2,6 +2,8 @@ import AppKit
 import SnapCore
 
 extension NSScreen {
+    /// The one with the pointer, also at its very edge.
+    static var underPointer: NSScreen? { screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? main }
     var display: CGDirectDisplayID { deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0 }
 }
 
@@ -35,7 +37,7 @@ enum Pick: Equatable {
         }
         guard !panels.isEmpty else { return finish(nil) }
         panels.forEach { $0.orderFrontRegardless() }
-        let here = panels.first { $0.frame.contains(NSEvent.mouseLocation) } ?? panels[0]
+        let here = panels.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? panels[0]
         here.makeKey()
         here.makeFirstResponder(here.contentView)
         views.forEach { $0.point() }
@@ -56,7 +58,11 @@ enum Pick: Equatable {
     }
 }
 
-final class OverlayPanel: NSPanel { override var canBecomeKey: Bool { true } }
+final class OverlayPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    /// One of Snap's own questions may be open
+    override var worksWhenModal: Bool { get { true } set {} }
+}
 
 final class OverlayView: NSView {
     private let display: CGDirectDisplayID

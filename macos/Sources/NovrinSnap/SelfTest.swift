@@ -127,6 +127,7 @@ import SnapCore
             cover.backgroundColor = .magenta
             cover.orderFrontRegardless()
             try await Task.sleep(for: .seconds(3))
+            tool.stopRecording()
             await withCheckedContinuation { wait in tool.stopRecording { wait.resume() } }
             cover.close()
             say("recording ended", tool.recordingSince == nil && tool.saved == 1)
@@ -140,6 +141,12 @@ import SnapCore
             for t in [0.3, 1.0, 1.7, 2.2] { if corners(try await g.image(at: CMTime(seconds: t, preferredTimescale: 600)).image, scale: scale) { good += 1 } }
             say("pictures in the film \(good) of 4", good == 4)
             try FileManager.default.removeItem(at: film)
+            // A folder that cannot be written to is noticed before the recording, and Snap goes on working
+            let shut = tool.store.settings.folderURL.appendingPathComponent("shut")
+            try FileManager.default.createDirectory(at: shut, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o555])
+            tool.store.update { $0.folder = shut.path }
+            do { try await tool.record(.window(id, screen.display, r)); say("a closed folder is refused", false) } catch { say("a closed folder is refused: \(error.localizedDescription)", tool.recordingSince == nil) }
+            try FileManager.default.removeItem(at: shut)
         } catch { say("\(error)", false) }
     }
 

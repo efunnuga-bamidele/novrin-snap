@@ -13,7 +13,7 @@ final class EditorWindow: NSWindow, NSWindowDelegate {
     init(model: EditorModel, note: String, tool: SnapTool) {
         self.model = model
         self.tool = tool
-        let room = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1200, height: 800)
+        let room = NSScreen.underPointer?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1200, height: 800)
         let w = min(max(model.size.width / model.scale + 80, 860), room.width * 0.86), h = min(max(model.size.height / model.scale + 180, 460), room.height * 0.86)
         super.init(contentRect: CGRect(x: room.midX - w / 2, y: room.midY - h / 2, width: w, height: h), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         title = "Snap"
@@ -43,13 +43,13 @@ final class EditorWindow: NSWindow, NSWindowDelegate {
         panel.beginSheetModal(for: self) { [self] answer in
             guard answer == .OK, let url = panel.url else { return }
             guard let data = Files.data(image, format: format, scale: model.scale) else { return NSSound.beep() }
-            do { try data.write(to: url, options: .atomic); model.markKept() } catch { NSAlert(error: error).beginSheetModal(for: self) }
+            do { try data.write(to: url, options: .atomic); model.markSaved() } catch { NSAlert(error: error).beginSheetModal(for: self) }
         }
     }
 
     func copyPicture() {
         guard let image = model.flattened(), Files.copy(image, scale: model.scale) else { return NSSound.beep() }
-        model.markKept()
+        model.markCopied()
         tool.toast.show("Picture copied.", symbol: "checkmark.circle")
     }
 
@@ -71,7 +71,7 @@ final class EditorWindow: NSWindow, NSWindowDelegate {
         guard !model.isKept else { return true }
         let a = NSAlert()
         a.messageText = "Save this picture?"
-        a.informativeText = "It has not been copied or saved since the last change."
+        a.informativeText = "It is not saved, and not on the clipboard any more."
         a.addButton(withTitle: "Save")
         a.addButton(withTitle: "Cancel")
         a.addButton(withTitle: "Don't Save").hasDestructiveAction = true

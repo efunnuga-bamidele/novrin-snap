@@ -68,6 +68,11 @@ struct SettingsPage: View {
     @State private var atLogin = LoginItem.isOn
     @State private var loginProblem: String?
 
+    private static var voiceNote: String {
+        let ask = "Uses the microphone. macOS asks the first time."
+        if #available(macOS 27.0, *) { return ask }
+        return ask + " Together with the Mac's sound it makes two sound tracks, and some players play only one."
+    }
     private var store: SnapStore { tool.store }
     private func toggle(_ title: String, note: String? = nil, _ path: WritableKeyPath<SnapSettings, Bool>) -> some View {
         SettingRow(title, note: note) {
@@ -105,7 +110,7 @@ struct SettingsPage: View {
                     if SnapTool.canRecord {
                         toggle("Show the pointer", \.pointer)
                         toggle("Record the Mac's sound", \.sound)
-                        toggle("Record my voice", note: "Uses the microphone. macOS asks the first time.", \.microphone)
+                        toggle("Record my voice", note: Self.voiceNote, \.microphone)
                     } else { Text("Recording needs macOS 15 or later.").foregroundStyle(Tone.secondary) }
                 }
                 Card("General") {

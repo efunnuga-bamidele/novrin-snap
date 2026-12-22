@@ -149,7 +149,7 @@ struct RootView: View {
         do {
             let (image, scale) = try Files.open(url)
             let model = EditorModel(image: image, scale: scale)
-            model.markKept()
+            model.markSaved()
             edit(model, note: "Saving makes a new file; this one stays as it is.")
         } catch { tool.toast.show(error.localizedDescription, symbol: "exclamationmark.triangle") }
     }
