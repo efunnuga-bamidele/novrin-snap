@@ -13,11 +13,11 @@ public struct Shot: Sendable {
 }
 
 public enum Capture {
-    /// All the screens asked for, taken at the same moment, by display number. With `only`, nothing but that program's windows is in the pictures.
+    /// All the screens asked for, taken at the same moment, by display number. With `only`, other programs' windows are left out.
     public static func screens(_ ids: [CGDirectDisplayID], only: pid_t? = nil) async throws -> [CGDirectDisplayID: Shot] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true), displays = content.displays.filter { ids.contains($0.displayID) }
-        let chosen = only.map { only in content.applications.filter { $0.processID == only } }
-        let jobs = displays.map { Job(id: $0.displayID, filter: chosen.map { [d = $0] in SCContentFilter(display: d, including: $0, exceptingWindows: []) } ?? SCContentFilter(display: $0, excludingWindows: [])) }
+        let others = only.map { only in content.applications.filter { $0.processID != only } } ?? []
+        let jobs = displays.map { Job(id: $0.displayID, filter: SCContentFilter(display: $0, excludingApplications: others, exceptingWindows: [])) }
         return try await withThrowingTaskGroup(of: (CGDirectDisplayID, Shot).self) { group in
             for job in jobs { group.addTask { (job.id, try await take(job.filter, shadow: true)) } }
             return try await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
