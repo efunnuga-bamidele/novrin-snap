@@ -20,7 +20,7 @@ import SnapCore
     @ObservationIgnored let overlay = Overlay()
     @ObservationIgnored private var registered = Set<SnapCommand>()
     @ObservationIgnored private var busy = false
-    @ObservationIgnored private var recorder: AnyObject?
+    @ObservationIgnored private(set) var recorder: AnyObject?
     @ObservationIgnored private var frame: RecordingFrame?
     @ObservationIgnored private var whenStopped: [() -> Void] = []
 
@@ -171,7 +171,7 @@ import SnapCore
             toast.show("Recording without your voice: Snap may not use the microphone.", symbol: "mic.slash")
         }
         let r = Recorder(file: Files.free("Recording", ending: "mp4", in: s.folderURL))
-        r.ended = { [weak self] error in Task { await self?.recordingEnded(r.file, error) } }
+        r.ended = { [weak self, file = r.file] error in Task { await self?.recordingEnded(file, error) } }
         recorder = r
         frame = RecordingFrame(display: id, area: area)
         do { try await r.start(display: id, area: area, options: RecordingOptions(pointer: s.pointer, sound: s.sound, microphone: voice)) } catch {

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import SnapCore
 
@@ -40,6 +41,27 @@ import Testing
         run.stop(hang)
         await settle()
         #expect(log.ends.count == 1 && log.ends != ["good"])
+    }
+
+    @Test func anAnswerInTimeOrNone() async throws {
+        #expect(try await RecordingRun.inTime { 42 } == 42)
+        await #expect(throws: SnapError.self) { try await RecordingRun.inTime(patience: .milliseconds(50), hang) }
+    }
+
+    @available(macOS 15.0, *)
+    @Test func aRecorderIsLetGoWhenItEnds() async throws {
+        weak var gone: Recorder?
+        do {
+            let r = Recorder(file: URL(fileURLWithPath: "/dev/null"))
+            r.ended = { [log] in log.ends.append($0 == nil ? "good" : "bad") }
+            gone = r
+            try await r.run.start { [run = r.run] in run.began() }
+            r.run.finished(nil)
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(log.ends == ["good"])
+        await settle()
+        #expect(gone == nil)
     }
 
     @Test func anErrorWhileRecordingEndsItOnce() async throws {

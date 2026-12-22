@@ -121,6 +121,7 @@ import SnapCore
             tool.store.update { $0.folder = NSTemporaryDirectory() + "snap-real"; $0.sound = true }
             try await tool.record(.window(id, screen.display, r))
             say("recording runs", tool.recordingSince != nil)
+            weak let recorder = tool.recorder
             // Something of Snap's own on top of it must not be in the film
             let cover = NSPanel(contentRect: CGRect(x: screen.frame.minX + r.minX, y: screen.frame.maxY - r.maxY, width: 400, height: 300), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             cover.level = .statusBar
@@ -130,6 +131,8 @@ import SnapCore
             tool.stopRecording()
             await withCheckedContinuation { wait in tool.stopRecording { wait.resume() } }
             cover.close()
+            try await Task.sleep(for: .milliseconds(300))
+            say("recorder is gone", recorder == nil)
             say("recording ended", tool.recordingSince == nil && tool.saved == 1)
             guard let film = Files.recent(in: tool.store.settings.folderURL).first else { return say("film", false) }
             let asset = AVURLAsset(url: film), length = try await asset.load(.duration).seconds

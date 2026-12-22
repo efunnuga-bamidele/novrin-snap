@@ -15,14 +15,34 @@ public struct RecordingOptions: Sendable {
 @MainActor public final class Recorder: NSObject {
     public let file: URL
     /// Called once, when the film is complete or has failed: with nil for a good film. A film that was cut short can still be good.
-    public var ended: (Error?) -> Void = { _ in } { didSet { run.ended = ended } }
-    private let run = RecordingRun()
+    public var ended: (Error?) -> Void = { _ in }
+    let run = RecordingRun()
     private var stream: SCStream?
 
-    public init(file: URL) { self.file = file }
+    public init(file: URL) {
+        self.file = file
+        super.init()
+        run.ended = { [weak self] error in
+            self?.release(stop: error != nil)
+            self?.ended(error)
+        }
+    }
+
+    /// After an error the screen may still be looked at; that must not go on.
+    private func release(stop: Bool) {
+        if stop, let stream { Task { try? await stream.stopCapture() } }
+        stream = nil
+    }
 
     /// `area` is in points from the screen's top left. Returns when the film is being written.
     public func start(display id: CGDirectDisplayID, area: CGRect, options: RecordingOptions) async throws {
+        do { try await run.start { [self] in try await begin(id, area, options) } } catch {
+            release(stop: true)
+            throw error
+        }
+    }
+
+    private func begin(_ id: CGDirectDisplayID, _ area: CGRect, _ options: RecordingOptions) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw SnapError("That screen is no longer connected.") }
         let filter = SCContentFilter(display: display, excludingApplications: content.applications.filter { $0.processID == getpid() }, exceptingWindows: [])
@@ -42,14 +62,13 @@ public struct RecordingOptions: Sendable {
         // H.264 opens everywhere but ends at 4096 pixels
         film.videoCodecType = max(size.width, size.height) > 4096 ? .hevc : .h264
         if #available(macOS 27.0, *), options.sound, options.microphone { film.mixesAudioWithMicrophone = true }
+        guard !run.isOver else { return }
         let stream = SCStream(filter: filter, configuration: c, delegate: self)
         try stream.addRecordingOutput(SCRecordingOutput(configuration: film, delegate: self))
         self.stream = stream
-        do { try await run.start { try await stream.startCapture() } } catch {
-            self.stream = nil
-            Task { try? await stream.stopCapture() }                // it may have begun after all
-            throw error
-        }
+        try await stream.startCapture()
+        // Too late: the recording was given up
+        if run.isOver { try? await stream.stopCapture() }
     }
 
     public func stop() {

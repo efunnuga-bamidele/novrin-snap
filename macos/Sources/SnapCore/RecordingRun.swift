@@ -8,7 +8,20 @@ import Foundation
     private var state = State.new
     var ended: (Error?) -> Void = { _ in }
     private let patience: Duration
-    init(patience: Duration = .seconds(20)) { self.patience = patience }
+    private let late: String
+    init(patience: Duration = .seconds(20), late: String = "macOS did not start the recording. Try again.") {
+        self.patience = patience
+        self.late = late
+    }
+    var isOver: Bool { if case .over = state { true } else { false } }
+
+    /// Something that must answer, or the shortcuts would wait for it for ever.
+    static func inTime<T>(patience: Duration = .seconds(20), _ work: @escaping @MainActor () async throws -> T) async throws -> T {
+        let run = RecordingRun(patience: patience, late: "macOS did not answer. Try again.")
+        var result: T?
+        try await run.start { result = try await work(); run.began() }
+        return result!
+    }
 
     func start(_ work: @escaping @MainActor () async throws -> Void) async throws {
         try await withCheckedThrowingContinuation { wait in
@@ -16,7 +29,7 @@ import Foundation
             Task { do { try await work() } catch { finished(error) } }
             Task {
                 try? await Task.sleep(for: patience)
-                if case .starting = state { finished(SnapError("macOS did not start the recording. Try again.")) }
+                if case .starting = state { finished(SnapError(late)) }
             }
         }
     }

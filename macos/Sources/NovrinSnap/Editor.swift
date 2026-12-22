@@ -71,7 +71,7 @@ final class EditorWindow: NSWindow, NSWindowDelegate {
         guard !model.isKept else { return true }
         let a = NSAlert()
         a.messageText = "Save this picture?"
-        a.informativeText = "It is not saved, and not on the clipboard any more."
+        a.informativeText = "It has not been saved, and this version is not on the clipboard."
         a.addButton(withTitle: "Save")
         a.addButton(withTitle: "Cancel")
         a.addButton(withTitle: "Don't Save").hasDestructiveAction = true

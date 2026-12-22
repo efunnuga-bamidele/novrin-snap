@@ -78,6 +78,15 @@ let plain = picture(200, 100) { $0.setFillColor(CGColor(srgbRed: 0, green: 0, bl
         }
     }
 
+    /// Whatever lies under a cover, the finished picture is the same, also where a blur reaches past the cover.
+    @Test func nothingUnderACoverLeavesATrace() throws {
+        let marks = [Mark(kind: .cover, start: CGPoint(x: 60, y: 30), end: CGPoint(x: 140, y: 70)), Mark(kind: .blur, start: CGPoint(x: 20, y: 5), end: CGPoint(x: 190, y: 95))]
+        let all = try [0.0, 1.0].map { gray in
+            Pixels(try #require(Renderer.flatten(picture(200, 100) { $0.setFillColor(CGColor(srgbRed: gray, green: gray, blue: gray, alpha: 1)); $0.fill(CGRect(x: 60, y: 30, width: 80, height: 40)) }, marks: marks, crop: nil)))
+        }
+        #expect(all[0].data == all[1].data)
+    }
+
     @Test func textIsReadableAndHasASize() async throws {
         let m = Mark(kind: .text, start: CGPoint(x: 20, y: 20), end: .zero, ink: .black, weight: 7, text: "Look here\nsecond line")
         #expect(m.bounds.width > 100 && m.bounds.height > 80 && m.bounds.height < 130)
